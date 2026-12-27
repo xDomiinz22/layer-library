@@ -1,42 +1,52 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Collection, CollectionKind, ModelFile } from '@shared/types'
-import { ModelGrid } from './ModelGrid'
+import { FileBrowser } from './FileBrowser'
+import { BrowseTools, type ViewMode } from './BrowseTools'
 import { formatCount } from '../lib/format'
 import { confirmDialog, promptDialog } from '../lib/dialog'
 import { toast } from '../lib/toast'
-import { PlusIcon } from './icons'
+import { CollectionsIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
 
 export function CollectionsView({
-  cardSize,
-  selectedFileId,
-  onSelectFile
+  mode,
+  onMode,
+  size,
+  onSize,
+  selectedId,
+  onSelect
 }: {
-  cardSize: number
-  selectedFileId: number | null
-  onSelectFile: (id: number) => void
+  mode: ViewMode
+  onMode: (m: ViewMode) => void
+  size: number
+  onSize: (s: number) => void
+  selectedId: number | null
+  onSelect: (id: number | null) => void
 }) {
-  const [collections, setCollections] = useState<Collection[]>([])
+  const [collections, setCollections] = useState<Collection[] | null>(null)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [files, setFiles] = useState<ModelFile[]>([])
+  const request = useRef(0)
 
-  const refreshList = useCallback(async () => {
+  const refresh = useCallback(async () => {
     const c = await window.api.listCollections()
     setCollections(c)
-    setActiveId((cur) => cur ?? c[0]?.id ?? null)
+    setActiveId((cur) => (c.some((x) => x.id === cur) ? cur : (c[0]?.id ?? null)))
   }, [])
 
   useEffect(() => {
-    void refreshList()
-    const off = window.api.onLibraryChanged(() => void refreshList())
-    return off
-  }, [refreshList])
+    void refresh()
+    return window.api.onLibraryChanged(() => void refresh())
+  }, [refresh])
 
   useEffect(() => {
+    const id = ++request.current
     if (activeId == null) {
       setFiles([])
       return
     }
-    void window.api.listCollectionFiles(activeId).then(setFiles)
+    void window.api.listCollectionFiles(activeId).then((f) => {
+      if (id === request.current) setFiles(f)
+    })
   }, [activeId, collections])
 
   const create = async (kind: CollectionKind): Promise<void> => {
@@ -47,23 +57,19 @@ export function CollectionsView({
     })
     if (!name) return
     const c = await window.api.createCollection(name, kind)
-    await refreshList()
+    await refresh()
     setActiveId(c.id)
-    toast(`${kind === 'creator' ? 'Creador' : 'Colección'} “${name}” creada`)
   }
-
   const rename = async (c: Collection): Promise<void> => {
     const name = await promptDialog({
       title: 'Renombrar',
       defaultValue: c.name,
       confirmLabel: 'Guardar'
     })
-    if (name && name !== c.name) {
-      await window.api.renameCollection(c.id, name)
-      await refreshList()
-    }
+    if (!name || name === c.name) return
+    await window.api.renameCollection(c.id, name)
+    await refresh()
   }
-
   const remove = async (c: Collection): Promise<void> => {
     const ok = await confirmDialog({
       title: `¿Eliminar “${c.name}”?`,
@@ -73,73 +79,109 @@ export function CollectionsView({
     })
     if (!ok) return
     await window.api.deleteCollection(c.id)
-    if (activeId === c.id) setActiveId(null)
-    await refreshList()
+    await refresh()
     toast(`“${c.name}” eliminada`)
   }
 
-  const byKind = (k: CollectionKind): Collection[] => collections.filter((c) => c.kind === k)
+  if (collections == null) return <div className="page" />
   const active = collections.find((c) => c.id === activeId) ?? null
 
-  const section = (kind: CollectionKind, label: string) => (
-    <div className="coll-section">
-      <div className="coll-section-head">
-        <span>{label}</span>
-        <button className="coll-add" title={`Nueva ${label.toLowerCase()}`} onClick={() => create(kind)}>
-          <PlusIcon size={13} />
-        </button>
-      </div>
-      {byKind(kind).map((c, i) => (
-        <button
-          key={c.id}
-          className={`coll-item${c.id === activeId ? ' on' : ''}`}
-          style={{ '--i': i } as React.CSSProperties}
-          onClick={() => setActiveId(c.id)}
-          onDoubleClick={() => rename(c)}
-        >
-          <span className="coll-name">{c.name}</span>
-          <span className="coll-count">{c.fileCount}</span>
-        </button>
-      ))}
-      {byKind(kind).length === 0 && <div className="coll-empty">Ninguna todavía</div>}
-    </div>
-  )
+  const section = (kind: CollectionKind, label: string, add: string) => {
+    const mine = collections.filter((c) => c.kind === kind)
+    return (
+      <section>
+        <header className="side-title">
+          <span>{label}</span>
+          <button className="icon-btn" title={add} aria-label={add} onClick={() => void create(kind)}>
+            <PlusIcon size={14} />
+          </button>
+        </header>
+        {mine.map((c) => (
+          <button
+            key={c.id}
+            className={`side-item${c.id === activeId ? ' on' : ''}`}
+            onClick={() => {
+              setActiveId(c.id)
+              onSelect(null)
+            }}
+          >
+            <span className="ellipsis">{c.name}</span>
+            <span className="count">{formatCount(c.fileCount)}</span>
+          </button>
+        ))}
+        {mine.length === 0 && <p className="faint side-none">Ninguno todavía</p>}
+      </section>
+    )
+  }
 
   return (
     <div className="collections">
-      <div className="coll-sidebar">
-        {section('collection', 'Colecciones')}
-        {section('creator', 'Creadores')}
-      </div>
+      <nav className="coll-side" aria-label="Colecciones">
+        {section('collection', 'Colecciones', 'Nueva colección')}
+        {section('creator', 'Creadores', 'Nuevo creador')}
+      </nav>
 
-      <div className="coll-main">
+      <div className="page">
         {active == null ? (
-          <div className="list-empty">Crea una colección para empezar a agrupar modelos.</div>
+          <div className="blank">
+            <CollectionsIcon size={30} plain />
+            <h2>Agrupa tus modelos</h2>
+            <p>Por proyecto, por ocasión o por creador. Un modelo puede estar en varias a la vez.</p>
+            <button className="btn accent" onClick={() => void create('collection')}>
+              <PlusIcon size={15} plain />
+              Crear colección
+            </button>
+          </div>
         ) : (
           <>
-            <div className="coll-main-head">
-              <h2>{active.name}</h2>
-              <span className="list-sub">{formatCount(active.fileCount)} modelos</span>
-              <span className="strip-spacer" />
-              <button className="btn ghost sm" onClick={() => rename(active)}>
-                Renombrar
+            <header className="page-head">
+              <div>
+                <h1 className="ellipsis">{active.name}</h1>
+                <p>
+                  {formatCount(active.fileCount)} {active.fileCount === 1 ? 'modelo' : 'modelos'}
+                </p>
+              </div>
+              <button
+                className="icon-btn"
+                title="Renombrar"
+                aria-label="Renombrar"
+                onClick={() => void rename(active)}
+              >
+                <PencilIcon size={15} />
               </button>
-              <button className="btn ghost sm" onClick={() => remove(active)}>
-                Eliminar
+              <button
+                className="icon-btn"
+                title="Eliminar colección"
+                aria-label="Eliminar colección"
+                onClick={() => void remove(active)}
+              >
+                <TrashIcon size={15} plain />
               </button>
-            </div>
-            {files.length === 0 ? (
-              <div className="list-empty">
-                Vacía. Añade modelos desde el panel de detalle de la biblioteca.
+              <BrowseTools mode={mode} onMode={onMode} size={size} onSize={onSize} />
+            </header>
+            {active.fileCount === 0 ? (
+              <div className="blank">
+                <CollectionsIcon size={30} plain />
+                <h2>Aún no hay modelos aquí</h2>
+                <p>
+                  Selecciona modelos en la biblioteca y pulsa <kbd>C</kbd> para añadirlos.
+                </p>
               </div>
             ) : (
-              <ModelGrid
+              <FileBrowser
+                key={active.id}
                 files={files}
-                size={cardSize}
-                selectedId={selectedFileId}
-                detailOpen={selectedFileId != null}
-                onSelect={(f) => onSelectFile(f.id)}
-                onOpen={(f) => window.api.openFile(f.path)}
+                mode={mode}
+                size={size}
+                selectedId={selectedId}
+                onSelect={onSelect}
+                onRemove={(fs) =>
+                  void window.api.setFilesCollection(
+                    fs.map((f) => f.id),
+                    active.id,
+                    false
+                  )
+                }
               />
             )}
           </>

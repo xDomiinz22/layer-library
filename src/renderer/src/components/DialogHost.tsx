@@ -1,77 +1,56 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { resolveDialog, subscribeDialog, type DialogRequest } from '../lib/dialog'
+import { Modal } from './Modal'
 
 export function DialogHost() {
   const [req, setReq] = useState<DialogRequest | null>(null)
-  const [value, setValue] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-
   useEffect(() => subscribeDialog(setReq), [])
+  return req ? <DialogForm key={req.id} req={req} /> : null
+}
 
-  useEffect(() => {
-    if (!req) return
-    setValue(req.defaultValue ?? '')
-    const t = setTimeout(() => {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }, 60)
-    return () => clearTimeout(t)
-  }, [req])
-
-  if (!req) return null
-
-  const submit = (): void => {
-    if (req.kind === 'prompt') {
-      const v = value.trim()
-      resolveDialog(v ? v : null)
-    } else {
-      resolveDialog(true)
-    }
-  }
-  const cancel = (): void => resolveDialog(req.kind === 'prompt' ? null : false)
+function DialogForm({ req }: { req: DialogRequest }) {
+  const [value, setValue] = useState(req.defaultValue ?? '')
+  const prompt = req.kind === 'prompt'
 
   return (
-    <div
-      className="dialog-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) cancel()
-      }}
-    >
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={req.title}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') cancel()
-          if (e.key === 'Enter' && (req.kind === 'confirm' || value.trim())) submit()
+    <Modal label={req.title} onClose={() => resolveDialog(prompt ? null : false)}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!prompt) resolveDialog(true)
+          else if (value.trim()) resolveDialog(value.trim())
         }}
       >
-        <div className="dialog-title">{req.title}</div>
-        {req.message && <p className="dialog-msg">{req.message}</p>}
-        {req.kind === 'prompt' && (
+        <h2 className="modal-title">{req.title}</h2>
+        {req.message && <p className="modal-msg">{req.message}</p>}
+        {prompt && (
           <input
-            ref={inputRef}
-            className="dialog-input"
+            className="field"
             value={value}
             placeholder={req.placeholder}
             autoFocus
+            onFocus={(e) => e.target.select()}
             onChange={(e) => setValue(e.target.value)}
           />
         )}
-        <div className="dialog-actions">
-          <button className="btn ghost" onClick={cancel}>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => resolveDialog(prompt ? null : false)}
+          >
             Cancelar
           </button>
           <button
+            type="submit"
             className={`btn ${req.danger ? 'danger' : 'accent'}`}
-            onClick={submit}
-            disabled={req.kind === 'prompt' && !value.trim()}
+            autoFocus={!prompt}
+            disabled={prompt && !value.trim()}
           >
             {req.confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }

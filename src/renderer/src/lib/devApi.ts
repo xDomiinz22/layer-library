@@ -105,9 +105,40 @@ function mockFiles(n: number): ModelFile[] {
       filamentTypes: hasPrint ? FIL_TYPES.slice(0, 1 + (i % 3)) : [],
       filamentColors: hasPrint ? FIL_COLORS.slice(i % 3, (i % 3) + 1 + (i % 4)) : [],
       plateCount: fmt === '3mf' && hasPrint ? plates : null,
-      printSource: hasPrint ? 'file' : null
+      printSource: hasPrint ? 'file' : null,
+      favorite: i % 9 === 1,
+      note: ''
     } as ModelFile
   })
+}
+
+/** STL binario de un toro, para probar el visor sin Electron. */
+function torusStl(n = 64, m = 28): Uint8Array {
+  const at = (i: number, j: number): number[] => {
+    const a = (i / n) * 2 * Math.PI
+    const b = (j / m) * 2 * Math.PI
+    const r = 24 + 9 * Math.cos(b)
+    return [r * Math.cos(a), r * Math.sin(a), 9 + 9 * Math.sin(b)]
+  }
+  const v = new DataView(new ArrayBuffer(84 + 50 * n * m * 2))
+  v.setUint32(80, n * m * 2, true)
+  let o = 84
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m; j++) {
+      const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+      for (const t of [
+        [q[0], q[1], q[2]],
+        [q[0], q[2], q[3]]
+      ]) {
+        o += 12
+        for (const c of t.flat()) {
+          v.setFloat32(o, c, true)
+          o += 4
+        }
+        o += 2
+      }
+    }
+  return new Uint8Array(v.buffer)
 }
 
 export function installDevApi(): void {
@@ -172,6 +203,7 @@ export function installDevApi(): void {
         pendingHash: 6,
         pendingThumb: scope.filter((f) => f.thumbStatus !== 'ready').length,
         pendingMeta: 0,
+        favorites: files.filter((f) => f.favorite).length,
         duplicateGroups: 3,
         duplicateFiles: 3,
         wastedBytes: 22_000_000
@@ -184,6 +216,9 @@ export function installDevApi(): void {
       if (opts.formats && opts.formats.length) {
         items = items.filter((f) => opts.formats!.includes(f.format))
       }
+      if (opts.onlyFavorites) items = items.filter((f) => f.favorite)
+      if (opts.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name))
+      if (opts.sort === 'name-desc') items.sort((a, b) => b.name.localeCompare(a.name))
       if (opts.onlyDuplicates) items = items.filter((_, i) => i % 3 === 0)
       return { items: items.slice(0, opts.limit ?? 100000), total: items.length }
     },
@@ -227,6 +262,16 @@ export function installDevApi(): void {
       }
       return ids.length
     },
+    setFavorite: async (ids, on) => {
+      for (const f of files) if (ids.includes(f.id)) f.favorite = on
+    },
+    setNote: async (id, note) => {
+      const f = files.find((x) => x.id === id)
+      if (f) f.note = note
+    },
+    readModel: async () => ({ ok: true, data: torusStl() }),
+    pathForFile: (f) => f.name,
+    setTheme: async () => {},
     listDuplicateGroups: async () => {
       const groups = []
       for (let i = 0; i + 1 < files.length && groups.length < 6; i += 2) {
@@ -268,6 +313,15 @@ export function installDevApi(): void {
       const c = collections.find((x) => x.id === cid)
       if (c) c.fileCount = collFiles.filter((x) => x.cid === cid).length
     },
+    setFilesCollection: async (ids, cid, member) => {
+      for (const id of ids) {
+        const i = collFiles.findIndex((x) => x.fileId === id && x.cid === cid)
+        if (member && i < 0) collFiles.push({ fileId: id, cid })
+        if (!member && i >= 0) collFiles.splice(i, 1)
+      }
+      const c = collections.find((x) => x.id === cid)
+      if (c) c.fileCount = collFiles.filter((x) => x.cid === cid).length
+    },
     listCollectionFiles: async (cid) =>
       collFiles.filter((cf) => cf.cid === cid).map((cf) => files.find((f) => f.id === cf.fileId)!).filter(Boolean),
     listPrinters: async () => printers.slice(),
@@ -292,6 +346,13 @@ export function installDevApi(): void {
       if (!queue.some((q) => q.file.id === fileId)) {
         const f = files.find((x) => x.id === fileId)
         if (f) queue.push({ id: ++queueId, file: f, printerId, sort: queue.length, printed: false, addedAt: Date.now() })
+      }
+    },
+    queueFiles: async (ids) => {
+      for (const id of ids) {
+        const f = files.find((x) => x.id === id)
+        if (f && !queue.some((q) => q.file.id === id))
+          queue.push({ id: ++queueId, file: f, printerId: null, sort: queue.length, printed: false, addedAt: Date.now() })
       }
     },
     toggleQueue: async (fileId) => {
@@ -321,6 +382,12 @@ export function installDevApi(): void {
         ;[queue[i], queue[j]] = [queue[j], queue[i]]
       }
     },
+    placeQueueItem: async (itemId, printerId, beforeId) => {
+      const [it] = queue.splice(queue.findIndex((q) => q.id === itemId), 1)
+      it.printerId = printerId
+      const at = queue.findIndex((q) => q.id === beforeId)
+      queue.splice(at < 0 ? queue.length : at, 0, it)
+    },
     appVersion: async () => '0.0.0-dev',
     getUpdateState: async () => ({ phase: 'idle' as const }),
     checkForUpdate: async () => {},
@@ -339,6 +406,10 @@ export function installDevApi(): void {
   // Notifica cambios tras cualquier mutación (imita emitLibraryChanged del proceso principal).
   for (const k of [
     'trashFiles',
+    'setFavorite',
+    'setFilesCollection',
+    'queueFiles',
+    'placeQueueItem',
     'createCollection',
     'renameCollection',
     'deleteCollection',

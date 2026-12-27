@@ -1,5 +1,5 @@
-import type { DateWindow, FileSort, ModelFormat } from '@shared/types'
-import { DuplicateIcon } from './icons'
+import type { DateWindow, FileSort, FormatCount, ModelFormat } from '@shared/types'
+import { formatCount } from '../lib/format'
 
 export interface Filters {
   formats: ModelFormat[]
@@ -26,115 +26,106 @@ const DATE_LABELS: Record<DateWindow, string> = {
 const SORT_LABELS: Record<FileSort, string> = {
   recent: 'Más recientes',
   oldest: 'Más antiguos',
-  name: 'Nombre (A→Z)',
-  size: 'Tamaño (↓)',
-  'size-asc': 'Tamaño (↑)',
-  time: 'Tiempo impresión (↓)',
-  'time-asc': 'Tiempo impresión (↑)',
-  grams: 'Filamento (↓)'
+  name: 'Nombre, A–Z',
+  'name-desc': 'Nombre, Z–A',
+  size: 'Más pesados',
+  'size-asc': 'Más ligeros',
+  time: 'Impresión más larga',
+  'time-asc': 'Impresión más corta',
+  grams: 'Más filamento',
+  'grams-asc': 'Menos filamento'
 }
 
-const CARD_SIZES = [132, 168, 216]
+export function readSort(): FileSort {
+  const v = localStorage.getItem('sort')
+  return v && v in SORT_LABELS ? (v as FileSort) : DEFAULT_FILTERS.sort
+}
+
+export function filtersActive(f: Filters): boolean {
+  return f.formats.length > 0 || f.dateWindow !== 'any' || f.onlyDuplicates
+}
 
 export function FilterBar({
   filters,
   onChange,
   formats,
-  cardSize,
-  onCardSize,
-  count
+  counts
 }: {
   filters: Filters
   onChange: (f: Filters) => void
-  formats: ModelFormat[]
-  cardSize: number
-  onCardSize: (s: number) => void
-  count: number
+  formats: FormatCount[]
+  /** Muestra cuántos hay de cada formato (solo tiene sentido en la biblioteca). */
+  counts: boolean
 }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]): void =>
     onChange({ ...filters, [k]: v })
 
-  const toggleFormat = (fmt: ModelFormat): void => {
-    const next = filters.formats.includes(fmt)
-      ? filters.formats.filter((x) => x !== fmt)
-      : [...filters.formats, fmt]
-    set('formats', next)
-  }
-
-  const dirty =
-    filters.formats.length > 0 || filters.dateWindow !== 'any' || filters.onlyDuplicates
+  const toggleFormat = (fmt: ModelFormat): void =>
+    set(
+      'formats',
+      filters.formats.includes(fmt)
+        ? filters.formats.filter((x) => x !== fmt)
+        : [...filters.formats, fmt]
+    )
 
   return (
     <div className="filterbar">
-      <div className="chips">
-        {formats.map((fmt) => (
+      {formats.map(({ format, count }) => {
+        const on = filters.formats.includes(format)
+        return (
           <button
-            key={fmt}
-            className={`chip${filters.formats.includes(fmt) ? ' on' : ''}`}
-            onClick={() => toggleFormat(fmt)}
+            key={format}
+            className={`chip${on ? ' on' : ''}`}
+            aria-pressed={on}
+            onClick={() => toggleFormat(format)}
           >
-            {fmt.toUpperCase()}
+            {format.toUpperCase()}
+            {counts && <small>{formatCount(count)}</small>}
           </button>
-        ))}
-        <button
-          className={`chip chip-ic${filters.onlyDuplicates ? ' on' : ''}`}
-          onClick={() => set('onlyDuplicates', !filters.onlyDuplicates)}
-          title="Mostrar solo archivos duplicados"
-        >
-          <DuplicateIcon size={13} plain />
-          Duplicados
-        </button>
-      </div>
-
-      <select
-        className="sel"
-        value={filters.dateWindow}
-        onChange={(e) => set('dateWindow', e.target.value as DateWindow)}
+        )
+      })}
+      <button
+        className={`chip${filters.onlyDuplicates ? ' on' : ''}`}
+        aria-pressed={filters.onlyDuplicates}
+        onClick={() => set('onlyDuplicates', !filters.onlyDuplicates)}
       >
-        {(Object.keys(DATE_LABELS) as DateWindow[]).map((k) => (
-          <option key={k} value={k}>
-            {DATE_LABELS[k]}
-          </option>
-        ))}
-      </select>
-
-      <select
-        className="sel"
-        value={filters.sort}
-        onChange={(e) => set('sort', e.target.value as FileSort)}
-      >
-        {(Object.keys(SORT_LABELS) as FileSort[]).map((k) => (
-          <option key={k} value={k}>
-            {SORT_LABELS[k]}
-          </option>
-        ))}
-      </select>
-
-      {dirty && (
+        Repetidos
+      </button>
+      {filtersActive(filters) && (
         <button
-          className="btn ghost sm"
+          className="chip bare"
           onClick={() => onChange({ ...DEFAULT_FILTERS, sort: filters.sort })}
         >
-          Limpiar
+          Limpiar filtros
         </button>
       )}
 
-      <span className="fb-count">{count.toLocaleString('es')}</span>
+      <span className="spacer" />
 
-      <div className="size-toggle">
-        {CARD_SIZES.map((s, i) => (
-          <button
-            key={s}
-            className={s === cardSize ? 'on' : ''}
-            onClick={() => onCardSize(s)}
-            title={['Pequeño', 'Mediano', 'Grande'][i]}
-          >
-            {['S', 'M', 'L'][i]}
-          </button>
+      <select
+        className="sel"
+        aria-label="Fecha"
+        value={filters.dateWindow}
+        onChange={(e) => set('dateWindow', e.target.value as DateWindow)}
+      >
+        {Object.entries(DATE_LABELS).map(([k, label]) => (
+          <option key={k} value={k}>
+            {label}
+          </option>
         ))}
-      </div>
+      </select>
+      <select
+        className="sel"
+        aria-label="Orden"
+        value={filters.sort}
+        onChange={(e) => set('sort', e.target.value as FileSort)}
+      >
+        {Object.entries(SORT_LABELS).map(([k, label]) => (
+          <option key={k} value={k}>
+            {label}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }
-
-export { CARD_SIZES }

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { LayerApi, ScanProgress, UpdateState } from '../shared/types'
 
 const api: LayerApi = {
@@ -16,6 +16,11 @@ const api: LayerApi = {
   openFile: (path) => ipcRenderer.invoke('shell:open', path),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   trashFiles: (ids) => ipcRenderer.invoke('files:trash', ids),
+  setFavorite: (ids, on) => ipcRenderer.invoke('files:favorite', ids, on),
+  setNote: (id, note) => ipcRenderer.invoke('files:note', id, note),
+  readModel: (id) => ipcRenderer.invoke('files:read', id),
+  pathForFile: (file) => webUtils.getPathForFile(file),
+  setTheme: (mode) => ipcRenderer.invoke('app:theme', mode),
   slicerAvailable: () => ipcRenderer.invoke('slicer:available'),
   sliceForStats: (id) => ipcRenderer.invoke('files:slice', id),
 
@@ -36,6 +41,8 @@ const api: LayerApi = {
   deleteCollection: (id) => ipcRenderer.invoke('collections:delete', id),
   setFileCollection: (fileId, cid, member) =>
     ipcRenderer.invoke('collections:setFile', fileId, cid, member),
+  setFilesCollection: (ids, cid, member) =>
+    ipcRenderer.invoke('collections:setFiles', ids, cid, member),
   listCollectionFiles: (cid) => ipcRenderer.invoke('collections:files', cid),
 
   listPrinters: () => ipcRenderer.invoke('printers:list'),
@@ -44,10 +51,13 @@ const api: LayerApi = {
   deletePrinter: (id) => ipcRenderer.invoke('printers:delete', id),
   listQueue: () => ipcRenderer.invoke('queue:list'),
   addToQueue: (fileId, printerId) => ipcRenderer.invoke('queue:add', fileId, printerId),
+  queueFiles: (ids) => ipcRenderer.invoke('queue:addMany', ids),
   toggleQueue: (fileId) => ipcRenderer.invoke('queue:toggle', fileId),
   removeFromQueue: (itemId) => ipcRenderer.invoke('queue:remove', itemId),
   updateQueueItem: (itemId, patch) => ipcRenderer.invoke('queue:update', itemId, patch),
   moveQueueItem: (itemId, direction) => ipcRenderer.invoke('queue:move', itemId, direction),
+  placeQueueItem: (itemId, printerId, beforeId) =>
+    ipcRenderer.invoke('queue:place', itemId, printerId, beforeId),
 
   appVersion: () => ipcRenderer.invoke('app:version'),
   onScanProgress: (cb: (p: ScanProgress) => void) => {

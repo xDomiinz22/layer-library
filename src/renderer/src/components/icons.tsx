@@ -305,6 +305,40 @@ export function ChevronIcon({ open, ...props }: IconProps & { open?: boolean }) 
   )
 }
 
+/* ---- Estáticos: heredan el gesto de hover del contenedor ------- */
+
+function plain(d: string) {
+  return function Icon({ size = 16, className }: IconProps) {
+    return (
+      <IconBase size={size} className={className} plain>
+        <path d={d} />
+      </IconBase>
+    )
+  }
+}
+
+export const CubeIcon = plain('M12 3 4 7.5v9L12 21l8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9')
+export const ListIcon = plain('M8.5 6H20M8.5 12H20M8.5 18H20M4.2 6h.01M4.2 12h.01M4.2 18h.01')
+export const SunIcon = plain(
+  'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'
+)
+export const MoonIcon = plain('M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z')
+export const MonitorIcon = plain('M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5ZM12 16.5V20M8.5 20h7')
+export const SidebarIcon = plain('M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5ZM9.5 4.5v15')
+export const KeyboardIcon = plain('M5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16V8A1.5 1.5 0 0 1 5 6.5ZM7 10.2h.01M10.3 10.2h.01M13.7 10.2h.01M17 10.2h.01M8.5 14h7')
+export const PencilIcon = plain('m4 20 1-4L16.5 4.5a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L8 19ZM14.5 6.5l3 3')
+
+export function HeartIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <IconBase {...props} plain>
+      <path
+        d="M12 20S4 15.4 4 9.6A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 8 2.2C20 15.4 12 20 12 20Z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
+    </IconBase>
+  )
+}
+
 /* ---- Glifo de formato para tarjetas sin miniatura ------------- */
 
 export function FormatGlyph({ format, size = 34 }: { format: string; size?: number }) {

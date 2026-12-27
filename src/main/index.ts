@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, nativeImage, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, nativeImage, nativeTheme, net, protocol, shell } from 'electron'
 import iconIco from '../../build/icon.ico?asset'
 import iconPng from '../../build/icon.png?asset'
 import { initDb } from './db'
@@ -36,13 +36,16 @@ function registerThumbProtocol(): void {
   })
 }
 
+/** Fondo de la ventana mientras carga o se redimensiona; igual que --bg en styles.css. */
+const windowBg = (): string => (nativeTheme.shouldUseDarkColors ? '#131512' : '#eff1ec')
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 940,
     minHeight: 600,
-    backgroundColor: '#0b0f1a',
+    backgroundColor: windowBg(),
     show: false,
     autoHideMenuBar: true,
     title: 'Layer Library',
@@ -54,6 +57,10 @@ function createWindow(): void {
   })
 
   win.on('ready-to-show', () => win.show())
+
+  const syncBg = (): void => win.setBackgroundColor(windowBg())
+  nativeTheme.on('updated', syncBg)
+  win.on('closed', () => nativeTheme.off('updated', syncBg))
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)

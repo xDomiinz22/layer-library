@@ -1,7 +1,7 @@
 /**
  * Marca de Layer Library — derivada del logotipo de R3D: mismo lenguaje
  * geométrico y motivo de extrusor de impresora 3D, aquí sobre una pila de
- * capas (el concepto de "Layer") y en el naranja de la app.
+ * capas (el concepto de "Layer") y en el lima de la app.
  */
 export function LogoMark({ size = 22 }: { size?: number }) {
   return (

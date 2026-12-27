@@ -14,6 +14,11 @@ export function formatCount(n: number): string {
   return n.toLocaleString('es')
 }
 
+/** «1 modelo», «2.300 modelos». */
+export function plural(n: number, one: string, many: string): string {
+  return `${formatCount(n)} ${n === 1 ? one : many}`
+}
+
 export function formatDims(dim: [number, number, number] | null): string {
   if (!dim) return '—'
   const [x, y, z] = dim.map((n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10))

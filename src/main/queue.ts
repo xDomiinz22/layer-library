@@ -1,4 +1,4 @@
-import { getDb, getFileRowById, rowToFile } from './db'
+import { getDb, getFileRowById, rowToFile, transaction } from './db'
 import type { Printer, QueueItem } from '../shared/types'
 
 export function listPrinters(): Printer[] {
@@ -59,18 +59,32 @@ export function listQueue(): QueueItem[] {
   return out
 }
 
+/** Posición siguiente a la última de toda la cola. */
+function nextSort(): number {
+  const row = getDb()
+    .prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM queue_items')
+    .get() as unknown as { m: number }
+  return row.m + 1
+}
+
 export function addToQueue(fileId: number, printerId: number | null): void {
-  const max = (
-    getDb().prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM queue_items').get() as unknown as {
-      m: number
-    }
-  ).m
   getDb()
     .prepare(
       `INSERT INTO queue_items (file_id, printer_id, sort, added_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(file_id) DO UPDATE SET printer_id = excluded.printer_id`
     )
-    .run(fileId, printerId, max + 1, Date.now())
+    .run(fileId, printerId, nextSort(), Date.now())
+}
+
+export function queueFiles(fileIds: number[]): void {
+  transaction(() => {
+    const ins = getDb().prepare(
+      `INSERT INTO queue_items (file_id, printer_id, sort, added_at) VALUES (?, NULL, ?, ?)
+       ON CONFLICT(file_id) DO NOTHING`
+    )
+    let sort = nextSort()
+    for (const id of fileIds) ins.run(id, sort++, Date.now())
+  })
 }
 
 export function removeFromQueue(itemId: number): void {
@@ -90,20 +104,46 @@ export function toggleQueue(fileId: number): boolean {
   return true
 }
 
+/** Cambiar de grupo (impresora o impreso) manda el trabajo al final del nuevo:
+ *  `sort` solo es único dentro de cada grupo. */
 export function updateQueueItem(
   itemId: number,
   patch: { printerId?: number | null; printed?: boolean }
 ): void {
   if (patch.printerId !== undefined) {
     getDb()
-      .prepare('UPDATE queue_items SET printer_id = ? WHERE id = ?')
-      .run(patch.printerId, itemId)
+      .prepare('UPDATE queue_items SET printer_id = ?, sort = ? WHERE id = ?')
+      .run(patch.printerId, nextSort(), itemId)
   }
   if (patch.printed !== undefined) {
     getDb()
-      .prepare('UPDATE queue_items SET printed = ? WHERE id = ?')
-      .run(patch.printed ? 1 : 0, itemId)
+      .prepare('UPDATE queue_items SET printed = ?, sort = ? WHERE id = ?')
+      .run(patch.printed ? 1 : 0, nextSort(), itemId)
   }
+}
+
+/** Mueve un trabajo a una impresora, delante de `beforeId` (null = al final), y renumera el grupo. */
+export function placeQueueItem(
+  itemId: number,
+  printerId: number | null,
+  beforeId: number | null
+): void {
+  const d = getDb()
+  const ids = (
+    d
+      .prepare(
+        `SELECT id FROM queue_items
+         WHERE printed = 0 AND IFNULL(printer_id, -1) = IFNULL(?, -1) AND id != ?
+         ORDER BY sort, added_at`
+      )
+      .all(printerId, itemId) as unknown as { id: number }[]
+  ).map((r) => r.id)
+  const at = beforeId == null ? -1 : ids.indexOf(beforeId)
+  ids.splice(at < 0 ? ids.length : at, 0, itemId)
+  transaction(() => {
+    const upd = d.prepare('UPDATE queue_items SET printer_id = ?, printed = 0, sort = ? WHERE id = ?')
+    ids.forEach((id, i) => upd.run(printerId, i + 1, id))
+  })
 }
 
 /** Intercambia el orden con el vecino dentro del mismo grupo (misma impresora, no impreso). */

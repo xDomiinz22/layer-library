@@ -10,8 +10,8 @@ export async function trashFiles(ids: number[]): Promise<number> {
   if (ids.length === 0) return 0
 
   const rows = getDb()
-    .prepare(`SELECT id, path, name FROM files WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as unknown as { id: number; path: string; name: string }[]
+    .prepare('SELECT id, path, name FROM files WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(ids)) as unknown as { id: number; path: string; name: string }[]
   if (rows.length === 0) return 0
 
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]

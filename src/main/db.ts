@@ -115,6 +115,9 @@ function migrate(d: DatabaseSync): void {
   add('ALTER TABLE files ADD COLUMN filament_colors TEXT')
   add('ALTER TABLE files ADD COLUMN plate_count INTEGER')
   add('ALTER TABLE files ADD COLUMN print_source TEXT')
+  // Datos del usuario: no los toca ni el escaneo ni upsertFile.
+  add('ALTER TABLE files ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0')
+  add("ALTER TABLE files ADD COLUMN note TEXT NOT NULL DEFAULT ''")
 }
 
 export function initDb(): DatabaseSync {
@@ -130,6 +133,19 @@ export function initDb(): DatabaseSync {
 export function getDb(): DatabaseSync {
   if (!db) throw new Error('DB no inicializada')
   return db
+}
+
+/** Ejecuta `fn` como una sola transacción (todo o nada). */
+export function transaction(fn: () => void): void {
+  const d = getDb()
+  d.exec('BEGIN')
+  try {
+    fn()
+    d.exec('COMMIT')
+  } catch (err) {
+    d.exec('ROLLBACK')
+    throw err
+  }
 }
 
 // --- Roots ---------------------------------------------------------------
@@ -451,6 +467,8 @@ interface FileRow {
   filament_colors: string | null
   plate_count: number | null
   print_source: string | null
+  favorite: number
+  note: string
 }
 
 function splitList(s: string | null): string[] {
@@ -481,7 +499,9 @@ export function rowToFile(r: FileRow): ModelFile {
     filamentTypes: splitList(r.filament_types),
     filamentColors: splitList(r.filament_colors),
     plateCount: r.plate_count,
-    printSource: (r.print_source as ModelFile['printSource']) ?? null
+    printSource: (r.print_source as ModelFile['printSource']) ?? null,
+    favorite: !!r.favorite,
+    note: r.note
   }
 }
 
@@ -500,11 +520,13 @@ const SORT_SQL: Record<FileSort, string> = {
   recent: 'f.mtime_ms DESC',
   oldest: 'f.mtime_ms ASC',
   name: 'f.name COLLATE NOCASE ASC',
+  'name-desc': 'f.name COLLATE NOCASE DESC',
   size: 'f.size DESC',
   'size-asc': 'f.size ASC',
   time: 'f.print_seconds DESC NULLS LAST',
   'time-asc': 'f.print_seconds ASC NULLS LAST',
-  grams: 'f.filament_g DESC NULLS LAST'
+  grams: 'f.filament_g DESC NULLS LAST',
+  'grams-asc': 'f.filament_g ASC NULLS LAST'
 }
 
 const DATE_WINDOW_MS: Record<string, number> = {
@@ -517,13 +539,15 @@ const DATE_WINDOW_MS: Record<string, number> = {
 export function listFiles(opts: ListFilesOptions): ListFilesResult {
   const where: string[] = []
   const params: (string | number)[] = []
-  let from = 'FROM files f'
+  const from = 'FROM files f'
 
   const fts = opts.query ? ftsQuery(opts.query) : null
   if (fts) {
-    from += ' JOIN files_fts ON files_fts.rowid = f.id'
-    where.push('files_fts MATCH ?')
-    params.push(fts)
+    // Nombre y ruta van por FTS; las notas, por subcadena literal.
+    where.push(
+      '(f.id IN (SELECT rowid FROM files_fts WHERE files_fts MATCH ?) OR instr(lower(f.note), lower(?)) > 0)'
+    )
+    params.push(fts, opts.query!.trim())
   }
   if (opts.formats && opts.formats.length > 0) {
     where.push(`f.format IN (${opts.formats.map(() => '?').join(',')})`)
@@ -542,6 +566,8 @@ export function listFiles(opts: ListFilesOptions): ListFilesResult {
       'f.hash IN (SELECT hash FROM files WHERE hash IS NOT NULL GROUP BY hash HAVING COUNT(*) > 1)'
     )
   }
+
+  if (opts.onlyFavorites) where.push('f.favorite = 1')
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
   const total = (
@@ -614,10 +640,20 @@ export function getFileRowById(id: number): FileRow | undefined {
 export function getFilesByIds(ids: number[]): ModelFile[] {
   if (ids.length === 0) return []
   const rows = getDb()
-    .prepare(`SELECT * FROM files WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as unknown as FileRow[]
+    .prepare('SELECT * FROM files WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(ids)) as unknown as FileRow[]
   const byId = new Map(rows.map((r) => [r.id, rowToFile(r)]))
   return ids.map((i) => byId.get(i)).filter((x): x is ModelFile => x != null)
+}
+
+export function setFavorite(ids: number[], on: boolean): void {
+  getDb()
+    .prepare('UPDATE files SET favorite = ? WHERE id IN (SELECT value FROM json_each(?))')
+    .run(on ? 1 : 0, JSON.stringify(ids))
+}
+
+export function setNote(id: number, note: string): void {
+  getDb().prepare('UPDATE files SET note = ? WHERE id = ?').run(note.trim(), id)
 }
 
 export function computeStats(rootId?: number | null): LibraryStats {
@@ -657,6 +693,10 @@ export function computeStats(rootId?: number | null): LibraryStats {
       .get(...p) as unknown as { n: number }
   ).n
 
+  const favorites = (
+    d.prepare('SELECT COUNT(*) AS n FROM files WHERE favorite = 1').get() as unknown as { n: number }
+  ).n
+
   // Los duplicados se calculan siempre globalmente: el valor está en detectar
   // la misma pieza repetida ENTRE bibliotecas.
   const dup = d
@@ -674,6 +714,7 @@ export function computeStats(rootId?: number | null): LibraryStats {
     pendingHash,
     pendingThumb,
     pendingMeta,
+    favorites,
     duplicateGroups: dup.groups,
     duplicateFiles: dup.dupFiles,
     wastedBytes: dup.wasted

@@ -1,4 +1,4 @@
-import { getDb, getFilesByIds } from './db'
+import { getDb, getFilesByIds, transaction } from './db'
 import type { Collection, CollectionKind, ModelFile } from '../shared/types'
 
 export function listCollections(): Collection[] {
@@ -42,6 +42,16 @@ export function setFileCollection(fileId: number, collectionId: number, member: 
       .prepare('DELETE FROM collection_files WHERE collection_id = ? AND file_id = ?')
       .run(collectionId, fileId)
   }
+}
+
+export function setFilesCollection(
+  fileIds: number[],
+  collectionId: number,
+  member: boolean
+): void {
+  transaction(() => {
+    for (const id of fileIds) setFileCollection(id, collectionId, member)
+  })
 }
 
 export function listCollectionFiles(collectionId: number): ModelFile[] {

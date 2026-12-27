@@ -11,18 +11,44 @@ colores de filamento salen del propio 3MF, sumando todos los platos.
 
 ![La rejilla con el panel de detalle abierto](docs/capturas/biblioteca.png)
 
+El visor 3D abre STL, OBJ y 3MF sin salir de la app, sobre una cama con cuadros de 10 mm.
+
+![Visor 3D](docs/capturas/visor.png)
+
+La cola reparte los trabajos por impresora y suma tiempo y filamento de cada una. Se
+ordena y se reasigna arrastrando.
+
+![Cola de impresión con una columna por impresora](docs/capturas/cola.png)
+
 Los duplicados se agrupan por huella sha256, así que caza la misma pieza aunque esté
-con otro nombre o en otra biblioteca. Eliges cuál conservar y el resto se va a la
-papelera del sistema.
+con otro nombre o en otra biblioteca. Eliges qué copia conservar, una a una o con una
+regla para todas, y el resto se va a la papelera del sistema.
 
 ![Duplicados agrupados por huella](docs/capturas/duplicados.png)
 
-La cola reparte los trabajos por impresora.
+> Las capturas están hechas con archivos de prueba.
 
-![Cola de impresión con un carril por impresora](docs/capturas/cola.png)
+## Manejo
 
-> Las capturas están hechas con archivos de prueba: por eso las miniaturas son
-> formas genéricas y no modelos de verdad.
+- **Tema claro, oscuro o el del sistema**, desde el botón de la barra superior.
+- **Rejilla o lista**, con tamaño de miniatura ajustable. En la lista se ordena pulsando
+  las cabeceras.
+- **Favoritos y notas** en cada modelo. El buscador también mira en las notas.
+- **Selección múltiple** para añadir a la cola, a una colección o mover a la papelera
+  varios modelos de golpe.
+- **Clic derecho** sobre un modelo o una biblioteca para ver sus acciones.
+- **Arrastra una carpeta** a la ventana para añadirla como biblioteca.
+
+| Tecla | Acción |
+|---|---|
+| `/` | Buscar |
+| `Ctrl` + `1`…`5` | Cambiar de sección |
+| Flechas | Recorrer los modelos |
+| `Intro` / `Espacio` | Abrir en el laminador / ver en 3D |
+| `F` / `Q` / `C` | Favorito / a la cola / a una colección |
+| `Supr` | Mover a la papelera |
+| `Ctrl` + clic, `Mayús` + clic, `Ctrl` + `A` | Seleccionar varios |
+| `?` | Ver todos los atajos |
 
 ## Stack
 
@@ -30,7 +56,7 @@ La cola reparte los trabajos por impresora.
 - **React 19** + TypeScript (renderer)
 - **`node:sqlite`** con FTS5 (índice y búsqueda) — sin módulos nativos que compilar
 - **chokidar** (escaneo incremental + watch)
-- **three** (render de miniaturas STL en ventana oculta)
+- **three** (miniaturas en ventana oculta y visor 3D)
 
 ## Flujo de uso
 
@@ -143,3 +169,4 @@ src/
 - [x] **Fase 5** — OBJ (render) · GCODE (miniatura embebida) · STEP (indexado), limpieza de caché, icono, instalador NSIS (`npm run dist`)
 - [x] **Fase 6** — Metadatos de impresión: colores, tiempo y gramos leídos del 3MF/G-code, sumando todos los platos; orden por tiempo y por filamento
 - [x] **Fase 7** — Relaminado bajo demanda con el CLI de Bambu Studio / OrcaSlicer para los archivos que no traen datos, y auto-actualización contra las releases de GitHub
+- [x] **Fase 8** — Interfaz nueva con tema claro y oscuro, visor 3D, favoritos, notas, vista de lista, selección múltiple, menú contextual, atajos de teclado y cola con arrastrar y soltar

@@ -19,6 +19,7 @@
     "fflate": "^0.8.2"
   },
   "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@tanstack/react-virtual": "^3.11.2",
     "@types/node": "^22.13.1",
     "@types/react": "^19.0.8",

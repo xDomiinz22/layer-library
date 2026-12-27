@@ -77,7 +77,17 @@ export interface ModelFile {
   /** Origen de los datos de impresión: 'file' (leídos del 3MF/gcode) o 'sliced'
    * (calculados relaminando con el slicer). null si no hay datos. */
   printSource: 'file' | 'sliced' | null
+  favorite: boolean
+  /** Nota libre del usuario; '' si no tiene. */
+  note: string
 }
+
+/** Formatos que el visor 3D sabe abrir (los mismos que rinde el thumbnailer). */
+export const VIEWABLE_FORMATS: ModelFormat[] = ['stl', 'obj', '3mf']
+
+export type ThemeMode = 'system' | 'light' | 'dark'
+
+export type ModelData = { ok: true; data: Uint8Array } | { ok: false; error: string }
 
 /** Estado de la auto-actualización (contra las Releases de GitHub). */
 export interface UpdateState {
@@ -121,6 +131,7 @@ export interface LibraryStats {
   pendingThumb: number
   /** Archivos 3MF/GCODE sin metadatos de impresión leídos aún. */
   pendingMeta: number
+  favorites: number
   /** Nº de grupos de duplicados (mismo hash, >1 archivo). */
   duplicateGroups: number
   /** Nº de archivos que son copia redundante (total en grupos - 1 por grupo). */
@@ -133,11 +144,13 @@ export type FileSort =
   | 'recent'
   | 'oldest'
   | 'name'
+  | 'name-desc'
   | 'size'
   | 'size-asc'
   | 'time'
   | 'time-asc'
   | 'grams'
+  | 'grams-asc'
 
 export type DateWindow = 'any' | '24h' | '7d' | '30d' | '365d'
 
@@ -148,6 +161,7 @@ export interface ListFilesOptions {
   sort?: FileSort
   dateWindow?: DateWindow
   onlyDuplicates?: boolean
+  onlyFavorites?: boolean
   limit?: number
   offset?: number
 }
@@ -240,6 +254,14 @@ export interface LayerApi {
   copyText(text: string): Promise<void>
   /** Mueve archivos a la papelera del sistema (pide confirmación al usuario). Devuelve cuántos se movieron. */
   trashFiles(ids: number[]): Promise<number>
+  setFavorite(ids: number[], on: boolean): Promise<void>
+  setNote(id: number, note: string): Promise<void>
+  /** Contenido de un modelo, para el visor 3D. */
+  readModel(id: number): Promise<ModelData>
+  /** Ruta en disco de un archivo o carpeta soltado sobre la ventana. */
+  pathForFile(file: File): string
+  /** Aplica el tema también a la barra de título y los diálogos nativos. */
+  setTheme(mode: ThemeMode): Promise<void>
 
   listDuplicateGroups(): Promise<DuplicateGroup[]>
 
@@ -248,6 +270,7 @@ export interface LayerApi {
   renameCollection(id: number, name: string): Promise<void>
   deleteCollection(id: number): Promise<void>
   setFileCollection(fileId: number, collectionId: number, member: boolean): Promise<void>
+  setFilesCollection(fileIds: number[], collectionId: number, member: boolean): Promise<void>
   listCollectionFiles(collectionId: number): Promise<ModelFile[]>
 
   listPrinters(): Promise<Printer[]>
@@ -256,11 +279,15 @@ export interface LayerApi {
   deletePrinter(id: number): Promise<void>
   listQueue(): Promise<QueueItem[]>
   addToQueue(fileId: number, printerId: number | null): Promise<void>
+  /** Añade varios de golpe; los que ya estaban conservan su impresora. */
+  queueFiles(fileIds: number[]): Promise<void>
   /** Añade si no está, quita si ya está. Devuelve el nuevo estado. */
   toggleQueue(fileId: number): Promise<boolean>
   removeFromQueue(itemId: number): Promise<void>
   updateQueueItem(itemId: number, patch: { printerId?: number | null; printed?: boolean }): Promise<void>
   moveQueueItem(itemId: number, direction: 'up' | 'down'): Promise<void>
+  /** Coloca un trabajo en una impresora, delante de `beforeId` (null = al final). */
+  placeQueueItem(itemId: number, printerId: number | null, beforeId: number | null): Promise<void>
 
   /** true si hay un slicer (Bambu Studio / OrcaSlicer) disponible para relaminar. */
   slicerAvailable(): Promise<boolean>
