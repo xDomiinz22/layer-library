@@ -27,7 +27,7 @@
     "@types/three": "^0.172.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^38.0.0",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.0.0",
     "motion": "^13.1.1",
     "react": "^19.0.0",
